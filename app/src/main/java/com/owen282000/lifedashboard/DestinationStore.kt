@@ -55,7 +55,8 @@ class DestinationStore(
                 url = entry.url,
                 format = entry.format,
                 secret = secrets.getString(secretKey(entry.id), null)?.takeIf { it.isNotBlank() },
-                headers = decodeHeaders(secrets.getString(headersKey(entry.id), null))
+                headers = decodeHeaders(secrets.getString(headersKey(entry.id), null)),
+                e2eeKey = secrets.getString(e2eeKeyKey(entry.id), null)?.takeIf { it.isNotBlank() }
             )
         }
     }
@@ -70,7 +71,7 @@ class DestinationStore(
         if (!secretsUsable()) return false
         val keys = keysOf(source)
         val ids = (storedEntries(keys).orEmpty().map { it.id } + destinations.map { it.id }).distinct()
-        val touched = listOf(keys.secret, keys.headers) + ids.flatMap { listOf(secretKey(it), headersKey(it)) }
+        val touched = listOf(keys.secret, keys.headers) + ids.flatMap { listOf(secretKey(it), headersKey(it), e2eeKeyKey(it)) }
         return touched.none { unreadableNow(it) }
     }
 
@@ -94,6 +95,7 @@ class DestinationStore(
             for (destination in destinations) {
                 putString(secretKey(destination.id), destination.secret?.trim()?.takeIf { it.isNotEmpty() })
                 putString(headersKey(destination.id), encodeHeaders(destination.headers))
+                putString(e2eeKeyKey(destination.id), destination.e2eeKey?.trim()?.takeIf { it.isNotEmpty() })
             }
             putString(keys.headers, encodeHeaders(legacy.headers))
             Destinations.sharedSecret(destinations)?.let { putString(keys.secret, it.trim()) }
@@ -111,7 +113,7 @@ class DestinationStore(
         val kept = destinations.map { it.id }.toSet()
         val orphans = previous.orEmpty().map { it.id }.filter { it !in kept }
         if (orphans.isNotEmpty()) {
-            secrets.edit().apply { orphans.forEach { remove(secretKey(it)); remove(headersKey(it)) } }.apply()
+            secrets.edit().apply { orphans.forEach { remove(secretKey(it)); remove(headersKey(it)); remove(e2eeKeyKey(it)) } }.apply()
         }
         return true
     }
@@ -124,7 +126,7 @@ class DestinationStore(
     fun forgetList(source: LogType) {
         val keys = keysOf(source)
         val previous = storedEntries(keys) ?: return
-        secrets.edit().apply { previous.forEach { remove(secretKey(it.id)); remove(headersKey(it.id)) } }.apply()
+        secrets.edit().apply { previous.forEach { remove(secretKey(it.id)); remove(headersKey(it.id)); remove(e2eeKeyKey(it.id)) } }.apply()
         prefs.edit().remove(keys.list).apply()
     }
 
@@ -209,6 +211,7 @@ class DestinationStore(
         /** Secret-store keys per destination; ids are UUIDs, so a key never clashes with a section key. */
         fun secretKey(id: String) = "destination_secret_$id"
         fun headersKey(id: String) = "destination_headers_$id"
+        fun e2eeKeyKey(id: String) = "destination_e2ee_key_$id"
 
         /** No headers is no value, not "{}": the secret store only counts a real value as a secret entered again. */
         private fun encodeHeaders(headers: Map<String, String>): String? = headers.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }

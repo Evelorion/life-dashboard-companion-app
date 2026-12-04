@@ -12,6 +12,7 @@ Advanced > Allow plain HTTP. The LAN IP is printed at start.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import hmac
 import json
@@ -19,6 +20,23 @@ import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+E2EE_VERSION = "ld-e2ee-v1"
+E2EE_PREFIX = "ld1:"
+PBKDF2_ITERATIONS = 210_000
+
+
+def decrypt_ld1(ciphertext: str, passphrase: str) -> str:
+    if not ciphertext.startswith(E2EE_PREFIX):
+        raise ValueError("Unsupported ciphertext format")
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # optional dependency
+
+    packed = base64.b64decode(ciphertext[len(E2EE_PREFIX):].strip())
+    if len(packed) <= 28 + 16:
+        raise ValueError("Truncated ld1 ciphertext")
+    salt, iv, body = packed[:16], packed[16:28], packed[28:]
+    key = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, PBKDF2_ITERATIONS, dklen=32)
+    return AESGCM(key).decrypt(iv, body, None).decode("utf-8")
 
 
 def lan_ip() -> str:
@@ -34,6 +52,7 @@ def lan_ip() -> str:
 
 class Handler(BaseHTTPRequestHandler):
     secret: str | None = None
+    e2ee_pass: str | None = None
     out_path: str | None = None
 
     def do_POST(self) -> None:
@@ -60,6 +79,15 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"  {name}: {self.headers[name]}")
         if signature_ok is not None:
             print("  signature:", "valid" if signature_ok else "INVALID")
+        if self.e2ee_pass and isinstance(payload, dict) and payload.get("e2ee") == E2EE_VERSION:
+            ct = payload.get("ciphertext", "")
+            try:
+                decrypted = decrypt_ld1(ct, self.e2ee_pass)
+                print("  decrypted:", decrypted[:2000])
+            except ImportError:
+                print("  decrypted: <install 'cryptography' package to decrypt ld1 envelopes>")
+            except Exception as exc:
+                print(f"  decrypted: <FAILED: {exc}>")
         print(pretty[:4000] + ("\n  ... (truncated in the terminal, full body in the file)" if len(pretty) > 4000 else ""))
         sys.stdout.flush()
 
@@ -95,6 +123,8 @@ def summarise(payload) -> str:
     if not isinstance(payload, dict):
         return ""
     parts = []
+    if payload.get("e2ee"):
+        parts.append(f"e2ee={payload['e2ee']}")
     if payload.get("test"):
         parts.append("test ping")
     if "data_type" in payload:
@@ -116,10 +146,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--secret", help="HMAC secret to verify X-Signature (the app's webhook secret)")
+    parser.add_argument("--e2ee-pass", help="Optional E2EE passphrase to decrypt ld1: envelopes (requires cryptography)")
     parser.add_argument("--out", default="received.jsonl", help="JSON Lines file to append to ('' to disable)")
     args = parser.parse_args()
 
     Handler.secret = args.secret
+    Handler.e2ee_pass = args.e2ee_pass
     Handler.out_path = args.out or None
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     ip = lan_ip()

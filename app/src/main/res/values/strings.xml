@@ -751,6 +751,14 @@
     <string name="ld_dest_url">URL</string>
     <string name="ld_dest_signing">Signing</string>
     <string name="ld_dest_copy_secret">Copy secret</string>
+    <string name="ld_dest_e2ee">End-to-end encryption</string>
+    <string name="ld_dest_e2ee_passphrase_title">Passphrase</string>
+    <string name="ld_dest_e2ee_placeholder">Leave blank to disable</string>
+    <string name="ld_dest_e2ee_generate">Generate passphrase</string>
+    <string name="ld_dest_e2ee_generated">Passphrase generated. Save this on your own device and enter it only in the web dashboard to decrypt — never send it to the server.</string>
+    <string name="ld_dest_e2ee_copy">Copy passphrase</string>
+    <string name="ld_dest_e2ee_use_of">Use passphrase of %1$s</string>
+    <string name="ld_dest_e2ee_description">Encrypts webhook payloads on this phone before sending (ld-e2ee-v1). The server only stores opaque ciphertext and cannot read your health or screen-time records.</string>
     <string name="ld_dest_headers">Headers</string>
     <string name="ld_dest_add_header">Add a header</string>
     <string name="ld_dest_headers_note">Sent to this address only.</string>

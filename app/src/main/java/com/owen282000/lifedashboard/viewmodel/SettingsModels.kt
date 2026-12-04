@@ -52,8 +52,8 @@ data class WebhookDraft(
         when {
             saved == null -> current.copy(url = url)
             Destinations.sameHost(url, saved.url) ->
-                if (wasOnSavedHost) current.copy(url = url) else current.copy(url = url, headers = saved.headers, secret = saved.secret)
-            wasOnSavedHost -> current.copy(url = url, headers = emptyMap(), secret = defaultSecret(except = id))
+                if (wasOnSavedHost) current.copy(url = url) else current.copy(url = url, headers = saved.headers, secret = saved.secret, e2eeKey = saved.e2eeKey)
+            wasOnSavedHost -> current.copy(url = url, headers = emptyMap(), secret = defaultSecret(except = id), e2eeKey = null)
             else -> current.copy(url = url)
         }
     }
@@ -65,6 +65,9 @@ data class WebhookDraft(
     /** [id] with the secret of [from]. */
     fun withSecretOf(id: String, from: String): WebhookDraft =
         destinations.firstOrNull { it.id == from }?.let { source -> edit(id) { it.copy(secret = source.secret) } } ?: this
+
+    fun withE2eeKeyOf(id: String, from: String): WebhookDraft =
+        destinations.firstOrNull { it.id == from }?.let { source -> edit(id) { it.copy(e2eeKey = source.e2eeKey) } } ?: this
 
     fun without(id: String): WebhookDraft = copy(destinations = destinations.filter { it.id != id })
 
@@ -98,6 +101,7 @@ data class DestinationDraft(
     val isNew: Boolean get() = saved == null
     val url: String get() = destination.url
     val secret: String get() = destination.secret.orEmpty()
+    val e2eeKey: String get() = destination.e2eeKey.orEmpty()
     val headers: Map<String, String> get() = destination.headers
 
     /** The section's other destinations: what headers and a secret can be copied from. */
@@ -113,6 +117,7 @@ data class DestinationDraft(
 
     fun withUrl(url: String) = copy(webhook = webhook.withEditedUrl(id, url, saved))
     fun withSecret(secret: String) = copy(webhook = webhook.edit(id) { it.copy(secret = secret.ifEmpty { null }) })
+    fun withE2eeKey(e2eeKey: String) = copy(webhook = webhook.edit(id) { it.copy(e2eeKey = e2eeKey.ifEmpty { null }) })
 
     /** Check [SettingsRules.headerProblem] first; the name and value are stored trimmed. */
     fun withHeader(name: String, value: String) =
@@ -120,6 +125,7 @@ data class DestinationDraft(
     fun withoutHeader(name: String) = copy(webhook = webhook.edit(id) { it.copy(headers = it.headers - name) })
     fun withHeadersOf(otherId: String) = copy(webhook = webhook.withHeadersOf(id, otherId))
     fun withSecretOf(otherId: String) = copy(webhook = webhook.withSecretOf(id, otherId))
+    fun withE2eeKeyOf(otherId: String) = copy(webhook = webhook.withE2eeKeyOf(id, otherId))
 
     companion object {
         fun existing(webhook: WebhookDraft, id: String) =

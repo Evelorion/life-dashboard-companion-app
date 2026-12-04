@@ -232,9 +232,12 @@ class WebhookManager(
         }
 
         return try {
-            val requestBody = jsonPayload.toRequestBody(jsonMediaType)
+            val wirePayload = destination.e2eeKey?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { PayloadCipher.wrapWebhookEnvelope(jsonPayload, it) }
+                ?: jsonPayload
+            val requestBody = wirePayload.toRequestBody(jsonMediaType)
             val secret = destination.secret
-            val requestSignature = if (!secret.isNullOrBlank()) WebhookSupport.signature(jsonPayload, secret) else null
+            val requestSignature = if (!secret.isNullOrBlank()) WebhookSupport.signature(wirePayload, secret) else null
 
             // The same POST for the configured URL and for a redirect on its host: OkHttp would
             // turn a 301 or 302 into a GET without the body and report that as a success.

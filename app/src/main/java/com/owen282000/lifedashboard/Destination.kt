@@ -19,10 +19,12 @@ data class Destination(
     val url: String,
     val format: String = FORMAT_DEFAULT,
     val secret: String? = null,
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    val e2eeKey: String? = null
 ) {
     companion object {
         const val FORMAT_DEFAULT = "default"
+        const val FORMAT_E2EE_V1 = PayloadCipher.PROTOCOL_VERSION
     }
 }
 
@@ -78,6 +80,10 @@ object Destinations {
     /** The one secret every destination has, or null when they differ or have none. */
     fun sharedSecret(destinations: List<Destination>): String? =
         destinations.map { it.secret?.takeIf { s -> s.isNotBlank() } }.distinct().singleOrNull()
+
+    /** The one E2EE passphrase every destination shares, or null when they differ or have none. */
+    fun sharedE2eeKey(destinations: List<Destination>): String? =
+        destinations.map { it.e2eeKey?.takeIf { k -> k.isNotBlank() } }.distinct().singleOrNull()
 
     /**
      * The query parameters that are refused in an address, compared without case. Names that
