@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlinx.serialization)
@@ -100,19 +102,41 @@ android {
         testInstrumentationRunner = "com.owen282000.lifedashboard.harness.LdTestRunner"
     }
 
+    val keystorePropsFile = listOf(
+        rootProject.file("signing/key.properties"),
+        rootProject.file("key.properties"),
+    ).firstOrNull { it.exists() }
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile != null) {
+            load(keystorePropsFile.readText(Charsets.UTF_8).removePrefix("\uFEFF").reader())
+        }
+    }
+    val releaseStorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+        ?: (keystoreProps["storeFile"] as? String)?.takeIf { it.isNotBlank() }
+    val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: (keystoreProps["storePassword"] as? String)?.takeIf { it.isNotBlank() }
+    val releaseKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+        ?: (keystoreProps["keyAlias"] as? String)?.takeIf { it.isNotBlank() }
+    val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: (keystoreProps["keyPassword"] as? String)?.takeIf { it.isNotBlank() }
+    val hasReleaseSigning = releaseStorePath != null &&
+        releaseStorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null
+
     signingConfigs {
         create("release") {
-            // Signing is driven by environment variables so CI can sign via GitHub Secrets
-            // while local builds without a keystore stay unsigned. See docs/KEYSTORE_SETUP.md.
-            val keystorePath = System.getenv("KEYSTORE_PATH")
-            val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
-            val keyAliasEnv = System.getenv("KEY_ALIAS")
-            val keyPasswordEnv = System.getenv("KEY_PASSWORD")
-            if (keystorePath != null && keystorePassword != null && keyAliasEnv != null && keyPasswordEnv != null) {
-                storeFile = file(keystorePath)
-                storePassword = keystorePassword
-                keyAlias = keyAliasEnv
-                keyPassword = keyPasswordEnv
+            // Signing accepts either env vars (CI / GitHub Secrets) or a gitignored
+            // signing/key.properties (or key.properties) file for multi-machine local builds.
+            if (hasReleaseSigning) {
+                storeFile = listOfNotNull(
+                    keystorePropsFile?.parentFile?.resolve(releaseStorePath!!),
+                    file(releaseStorePath!!),
+                    rootProject.file(releaseStorePath),
+                ).firstOrNull { it.exists() } ?: file(releaseStorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -149,7 +173,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (System.getenv("KEYSTORE_PATH") != null) {
+            if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }

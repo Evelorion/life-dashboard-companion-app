@@ -41,7 +41,17 @@ With the secrets in place, a pushed version tag produces a signed release. The g
 
 The workflow validates the tag (strict `X.Y.Z`, higher than the previous release), builds and signs the APK, and creates a GitHub release with the APK attached. Its release notes are the tag's section of `CHANGELOG.md`, followed by the list of changes GitHub generates.
 
-## Local signed build (optional)
+## Local signed build (multi-machine friendly)
+
+### Option A: `signing/key.properties` (recommended across dev computers)
+
+Copy `key.properties.example` to `signing/key.properties`, place your `.jks` file in `signing/` (both `signing/` and `key.properties` are gitignored), and run:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+### Option B: Environment variables
 
 ```bash
 export KEYSTORE_PATH=/path/to/keystore.jks
@@ -51,4 +61,4 @@ export KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-Without these environment variables, `assembleRelease` still works but produces an unsigned APK (`app-release-unsigned.apk`).
+Without either option, `assembleRelease` still works but produces an unsigned APK (`app-release-unsigned.apk`).

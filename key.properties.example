@@ -1,0 +1,9 @@
+# Copy this file to signing/key.properties (or key.properties) and place your *.jks file
+# beside it to build a reproducibly signed Release APK on any machine:
+#   ./gradlew :app:assembleRelease
+#
+# Both key.properties and signing/ are in .gitignore and must NEVER be committed to Git.
+storeFile=chaoxi-release.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=chaoxi
+keyPassword=YOUR_KEY_PASSWORD
